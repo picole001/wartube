@@ -1,0 +1,363 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Wartube</title>
+<style>
+ :root{
+  --bg:#000;
+  --purple:#8000FF;
+  --purple-dark:#4B0082;
+  --panel:#0f0f0f;
+  --muted:#ccc;
+ }
+ html,body{height:100%;margin:0;background:var(--bg);color:#eee;font-family:Arial,Helvetica,sans-serif;}
+ /* Top bar */
+ header.topbar{
+  background:linear-gradient(90deg,var(--purple-dark),var(--purple));
+  padding:12px 20px;display:flex;align-items:center;gap:16px;
+ }
+ header .logo{font-weight:900;font-size:24px;color:#000;padding:6px 12px;background:rgba(255,255,255,0.12);border-radius:4px}
+ header .search{flex:1; display:flex; align-items:center; justify-content:center;}
+ header .search input{width:60%; max-width:720px; min-width:260px;padding:10px 14px; border-radius:4px; border:2px solid rgba(0,0,0,0.25); font-size:16px;}
+ header .actions{display:flex;gap:8px;align-items:center;}
+ header button{background:rgba(0,0,0,0.2);border:1px solid rgba(255,255,255,0.08);color:#fff;padding:8px 12px;border-radius:4px;cursor:pointer}
+ main.container{max-width:1100px;margin:26px auto;padding:0 16px;display:flex;gap:20px}
+ .col-main{flex:1} .col-side{width:300px}
+ .card{background:var(--panel);border:3px solid rgba(255,255,255,0.06);padding:12px;border-radius:6px;margin-bottom:20px}
+ .video-frame{background:#fff;border:6px solid #9b9b9b;padding:8px;border-radius:6px;overflow:hidden;display:flex;justify-content:center;align-items:center;height:320px;position:relative}
+ .video-frame video{max-width:100%;max-height:100%;display:block;transition:transform 0.25s ease;box-shadow:0 10px 30px rgba(0,0,0,0.6);background:#000}
+ /* rotations */
+ .rot-1 video{transform:rotate(-6deg);} .rot-2 video{transform:rotate(5deg);} .rot-3 video{transform:rotate(-8deg);}
+ .rot-4 video{transform:rotate(7deg);} .rot-5 video{transform:rotate(-4deg);}
+ /* straighten when fullscreen */
+ :fullscreen video, :-webkit-full-screen video { transform: rotate(0deg) !important; }
+/* full-screen censorship overlay (covers entire video element) */
+ .censor-overlay{
+  position:absolute; inset:0; display:flex;align-items:center;justify-content:center;
+  background:linear-gradient(180deg, rgba(0,0,0,0.95), rgba(0,0,0,0.95)); color:#fff; z-index:30;
+  font-weight:700; font-size:18px;
+ }
+ .censor-overlay.hidden{display:none;}
+ .meta{margin-top:8px;color:var(--muted);font-size:14px;display:flex;justify-content:space-between;align-items:center}
+ .uploader{font-weight:700;color:#d9b3ff}
+ .search-hint{color:#ddd;font-size:13px;margin-bottom:8px}
+ .modal{position:fixed;inset:0;background:rgba(0,0,0,0.85);display:flex;align-items:center;justify-content:center;z-index:60}
+ .modal .box{background:#101010;padding:20px;border-radius:8px;border:3px solid rgba(128,0,255,0.25);width:420px;max-width:94%}
+ .modal h2{margin:0 0 10px 0;color:var(--purple)}
+ .modal input, .modal textarea{width:100%;padding:10px;margin:8px 0;border-radius:4px;border:1px solid rgba(255,255,255,0.06);background:#000;color:#fff}
+ .muted{color:#aaa;font-size:13px}
+ .btn-purple{background:linear-gradient(90deg,var(--purple-dark),var(--purple));border:none;padding:8px 12px;color:#000;border-radius:5px;cursor:pointer}
+ .center{display:flex;align-items:center;justify-content:center}
+ footer{color:#666;text-align:center;padding:30px 10px}
+ .note{font-size:13px;color:#bbb;margin-top:6px}
+</style>
+</head>
+<body>
+<header class="topbar" role="banner">
+  <div class="logo">Wartube</div>
+  <div class="search"><input id="searchInput" placeholder="Pesquisar" oninput="renderVideos()" /></div>
+  <div class="actions">
+    <button id="uploadBtn" onclick="showUpload()">Enviar</button>
+    <button id="loginBtn" onclick="showLogin()">Entrar</button>
+  </div>
+</header>
+
+<main class="container" role="main">
+  <section class="col-main" id="mainCol">
+    <!-- videos injected here -->
+  </section>
+  <aside class="col-side">
+    <div class="card">
+      <h3 class="small">Regras rápidas</h3>
+      <p class="muted small">Idade mínima: 13 anos. Nomes públicos únicos. Se enviar conteúdo sensível e NÃO aplicar censura de tela inteira, o vídeo será excluído e sua conta banida.</p>
+    </div>
+    <div class="card small">
+      <div class="search-hint">Procure por título ou uploader</div>
+      <div id="userList"></div>
+    </div>
+  </aside>
+</main>
+
+<!-- login modal -->
+<div id="loginModal" class="modal" style="display:none">
+  <div class="box">
+    <h2>Entrar no Wartube</h2>
+    <div class="muted">Crie seu nome público (uma vez). Se você for banido, não poderá entrar.</div>
+    <input id="emailInput" placeholder="Seu e-mail (não será mostrado)" />
+    <input id="nameInput" placeholder="Escolha um nome público (único)" />
+    <div style="display:flex;gap:8px;margin-top:8px">
+      <button class="btn-purple" onclick="doLogin()">Entrar</button>
+      <button onclick="logoutClear()" style="background:#222;color:#fff;border:1px solid rgba(255,255,255,0.04);padding:8px 12px;border-radius:5px">Cancelar</button>
+    </div>
+    <p class="small muted" style="margin-top:10px">Você só precisa fazer isso uma vez neste navegador — o nome fica salvo.</p>
+  </div>
+</div>
+
+<!-- upload modal -->
+<div id="uploadModal" class="modal" style="display:none">
+  <div class="box">
+    <h2>Enviar vídeo</h2>
+    <input id="fileInput" type="file" accept="video/*" />
+    <input id="titleInput" placeholder="Título do vídeo" />
+    <label style="display:block;margin-top:8px"><input id="explicitInput" type="checkbox" /> Contém imagens sensíveis (deve ser censurado)</label>
+    <label style="display:block;margin-top:6px"><input id="censoredConfirm" type="checkbox" /> Eu confirmo que APLIQUEI censura DE TELA INTEIRA no vídeo antes de enviar</label>
+    <div style="margin-top:10px;display:flex;gap:8px">
+      <button class="btn-purple" onclick="doUpload()">Enviar</button>
+      <button onclick="hideUpload()" style="background:#222;color:#fff;padding:8px;border-radius:6px">Cancelar</button>
+    </div>
+    <p class="small muted" style="margin-top:10px">Limite: 1s a 1h30m. Censura de tela inteira é obrigatória em conteúdo sensível. Se marcar sensível e NÃO confirmar censura, você será banido e o vídeo não será aceito.</p>
+  </div>
+</div>
+
+<footer>Protótipo — para postar online você precisará de um backend real (posso ajudar com Firebase/AWS).</footer>
+
+<script>
+(function(){
+  const KEY = 'wartube_videos_v3';
+  const USER_KEY = 'wartube_user_v3';
+  const BANNED_KEY = 'wartube_banned_v3';
+  let videos = JSON.parse(localStorage.getItem(KEY) || '[]');
+  let currentUser = JSON.parse(localStorage.getItem(USER_KEY) || 'null');
+  let banned = JSON.parse(localStorage.getItem(BANNED_KEY) || '[]');
+
+  const uploadModal = document.getElementById('uploadModal');
+  const loginModal = document.getElementById('loginModal');
+  const loginBtn = document.getElementById('loginBtn');
+  const uploadBtn = document.getElementById('uploadBtn');
+  const fileInput = document.getElementById('fileInput');
+
+  function save(){ try{ localStorage.setItem(KEY, JSON.stringify(videos)); }catch(e){ console.warn('Save failed', e) } localStorage.setItem(BANNED_KEY, JSON.stringify(banned)); }
+
+  window.showUpload = function(){
+    if(!currentUser){ showLogin(); return; }
+    uploadModal.style.display='flex';
+  }
+  window.hideUpload = function(){ uploadModal.style.display='none' }
+
+  window.showLogin = function(){ loginModal.style.display='flex'; }
+  window.hideLogin = function(){ loginModal.style.display='none' }
+
+  window.doLogin = function(){
+    const name = document.getElementById('nameInput').value && document.getElementById('nameInput').value.trim();
+    const email = document.getElementById('emailInput').value && document.getElementById('emailInput').value.trim();
+    if(!name){ alert('Escolha um nome público'); return; }
+    // banned check
+    if(banned.includes(name.toLowerCase())){ alert('Este usuário foi banido.'); return; }
+    // ensure unique among saved users
+    const savedUsers = JSON.parse(localStorage.getItem('wartube_users_v3')||'[]');
+    if(savedUsers.some(u => String(u).toLowerCase() === name.toLowerCase())){ alert('Nome já existe. Escolha outro.'); return; }
+    currentUser = { name, email: email || '' };
+    localStorage.setItem(USER_KEY, JSON.stringify(currentUser));
+    savedUsers.push(name);
+    localStorage.setItem('wartube_users_v3', JSON.stringify(savedUsers));
+    loginModal.style.display='none';
+    renderTop();
+    renderVideos();
+  }
+
+  window.logoutClear = function(){ currentUser = null; localStorage.removeItem(USER_KEY); renderTop(); showLogin(); }
+
+  function bytesToSize(bytes) {
+     const units = ['B','KB','MB','GB','TB'];
+     let i = 0; while(bytes >= 1024 && i < units.length-1){ bytes/=1024; i++ }
+     return Math.round(bytes*10)/10 + units[i];
+  }
+
+  window.doUpload = function(){
+    const f = fileInput.files[0];
+    if(!f) return alert('Escolha um arquivo.');
+    const maxSeconds = 1.5*3600;
+    const reader = new FileReader();
+    const title = document.getElementById('titleInput').value || f.name;
+    const explicit = document.getElementById('explicitInput').checked;
+    const censoredConfirm = document.getElementById('censoredConfirm').checked;
+    const tempVideo = document.createElement('video');
+    tempVideo.preload='metadata';
+    tempVideo.src = URL.createObjectURL(f);
+    tempVideo.onloadedmetadata = function(){
+      URL.revokeObjectURL(tempVideo.src);
+      if(tempVideo.duration < 1 || tempVideo.duration > maxSeconds){ alert('Duração inválida'); return; }
+      // Enforcement: if explicit content flagged but user did NOT confirm full-screen censorship -> ban and reject
+      if(explicit && !censoredConfirm){
+        // ban user permanently
+        if(currentUser && currentUser.name){
+          banned.push(currentUser.name.toLowerCase());
+          localStorage.setItem(BANNED_KEY, JSON.stringify(banned));
+          // remove any videos uploaded by this user
+          videos = videos.filter(v => v.uploader.toLowerCase() !== currentUser.name.toLowerCase());
+          save();
+          alert('Você foi banido por não aplicar censura em conteúdo sensível. Todos os seus vídeos foram removidos.');
+          // force logout
+          currentUser = null;
+          localStorage.removeItem(USER_KEY);
+          renderTop();
+          renderVideos();
+          uploadModal.style.display='none';
+          fileInput.value='';
+          return;
+        }
+      }
+      // otherwise accept upload (if explicit then must be censoredConfirm true)
+      reader.onload = function(evt){
+        const dataUrl = evt.target.result;
+        const id = Date.now() + '_' + Math.floor(Math.random()*9999);
+        videos.unshift({ id, title, uploader: currentUser.name, explicit, censored: !!censoredConfirm, dataUrl, duration: Math.round(tempVideo.duration), size: f.size, created: new Date().toISOString(), comments: [] });
+        save();
+        uploadModal.style.display='none';
+        fileInput.value='';
+        renderVideos();
+      }
+      reader.readAsDataURL(f);
+    }
+    tempVideo.onerror = function(){ alert('Não foi possível ler o vídeo.'); }
+  }
+
+  window.addComment = function(id){
+    const t = document.getElementById('cmt_'+id);
+    if(!currentUser){ alert('Faça login'); showLogin(); return; }
+    if(!t.value.trim()) return;
+    const v = videos.find(x=>x.id===id);
+    v.comments.push({user:currentUser.name, text:t.value.trim(), at:new Date().toISOString()});
+    save(); renderVideos();
+  }
+
+  window.reveal = function(id){
+    // reveal only works in fullscreen: request fullscreen on the video element
+    const v = videos.find(x=>x.id===id);
+    const videoEl = document.querySelector('video[data-id="'+id+'"]');
+    if(!videoEl) return;
+    // request fullscreen on parent container so overlay fills entire region
+    const parent = videoEl.closest('.video-frame');
+    if(parent.requestFullscreen) parent.requestFullscreen();
+    else if(parent.webkitRequestFullscreen) parent.webkitRequestFullscreen();
+    // after fullscreenchange, we'll set reveal flag if truly fullscreen
+  }
+
+  window.enterFullscreen = function(el){
+    if(el.requestFullscreen) el.requestFullscreen();
+    else if(el.webkitRequestFullscreen) el.webkitRequestFullscreen();
+  }
+
+  document.addEventListener('fullscreenchange', ()=>{
+    const fs = document.fullscreenElement;
+    if(fs){
+      // find the video inside fs and mark its id revealed
+      const vid = fs.querySelector('video');
+      if(vid){
+        const id = vid.getAttribute('data-id');
+        const v = videos.find(x=>x.id===id);
+        if(v){
+          // only allow reveal if video was uploaded as censored (uploader confirmed)
+          if(v.censored){
+            v.reveal = true;
+            save();
+            renderVideos();
+          } else {
+            // If the uploader claimed not censored but content is sensitive - according to rules, uploader would have been banned at upload time.
+            // For safety, we hide content and show message.
+            alert('Este vídeo não foi marcado como censurado na hora do envio e não é permitido mostrar.');
+            // exit fullscreen
+            if(document.exitFullscreen) document.exitFullscreen();
+          }
+        }
+      }
+    } else {
+      // exited fullscreen: remove reveal flags on all videos (to re-censor)
+      videos.forEach(v=>{ v.reveal = false; });
+      renderVideos();
+    }
+  });
+
+  function renderTop(){
+    const btn = document.getElementById('loginBtn');
+    if(currentUser){ btn.innerText = 'Olá, ' + currentUser.name; uploadBtn.style.display='inline-block'; } else { btn.innerText='Entrar'; uploadBtn.style.display='none'; }
+    // show users list
+    const ulc = document.getElementById('userList'); ulc.innerHTML='';
+    const saved = JSON.parse(localStorage.getItem('wartube_users_v3')||'[]');
+    saved.forEach(u=>{ const d=document.createElement('div'); d.innerText=u; d.style.padding='4px 0'; ulc.appendChild(d) });
+    // show banned users small
+    if(banned.length) { const bdiv = document.createElement('div'); bdiv.style.marginTop='8px'; bdiv.style.color='#f88'; bdiv.style.fontSize='12px'; bdiv.innerText = 'Usuários banidos: ' + banned.join(', '); ulc.appendChild(bdiv); }
+  }
+
+  function renderVideos(){
+    const q = (document.getElementById('searchInput')||{value:''}).value.toLowerCase();
+    const main = document.getElementById('mainCol'); main.innerHTML='';
+    if(!currentUser){ main.innerHTML = '<div class="card center"><div><h3>Faça login para ver os vídeos</h3><div class="small muted">Somente usuários logados podem assistir.</div></div></div>'; return; }
+    const filtered = videos.filter(v=> v.title.toLowerCase().includes(q) || v.uploader.toLowerCase().includes(q));
+    if(filtered.length===0){ main.innerHTML = '<div class="card"><div class="small muted">Nenhum vídeo encontrado.</div></div>'; return; }
+    filtered.forEach((v,i)=>{
+      const wrapper = document.createElement('div'); wrapper.className='card rot-'+((i%5)+1);
+      const vf = document.createElement('div'); vf.className='video-frame';
+      const vid = document.createElement('video'); vid.src = v.dataUrl; vid.controls=true; vid.preload='metadata'; vid.setAttribute('data-id', v.id);
+      vid.addEventListener('dblclick', ()=> { 
+        // dblclick toggles fullscreen
+        const parent = vid.closest('.video-frame');
+        if(parent.requestFullscreen) parent.requestFullscreen();
+        else if(parent.webkitRequestFullscreen) parent.webkitRequestFullscreen();
+      });
+      if(v.explicit && !v.censored){
+        // This situation should not happen because uploader is required to confirm censored; but hide just in case
+        const ov = document.createElement('div'); ov.className='censor-overlay'; ov.innerText = 'Vídeo não permitido (não censurado)'; vf.appendChild(ov);
+      } else if(v.explicit && v.censored && !v.reveal){
+        const ov = document.createElement('div'); ov.className='censor-overlay'; ov.innerHTML = '<div>Conteúdo censurado</div><div class="note">Para ver, clique em "Revelar" — será exibido em tela cheia</div>'; vf.appendChild(ov);
+      } else {
+        // no overlay needed
+      }
+      vf.appendChild(vid);
+      wrapper.appendChild(vf);
+      const meta = document.createElement('div'); meta.className='meta';
+      meta.innerHTML = '<div><div class="uploader">'+escapeHtml(v.uploader)+'</div><div>'+escapeHtml(v.title)+'</div></div><div class="small">'+v.duration+'s • '+bytesToSize(v.size)+'</div>';
+      wrapper.appendChild(meta);
+      // comments block
+      const cm = document.createElement('div'); cm.style.marginTop='10px';
+      cm.innerHTML = `<div class="small">Comentários (${v.comments.length})</div>`;
+      const cList = document.createElement('div'); cList.style.maxHeight='160px'; cList.style.overflow='auto'; cList.style.marginTop='6px';
+      v.comments.forEach(c=>{ const p=document.createElement('div'); p.innerHTML = '<b>'+escapeHtml(c.user)+'</b>: '+escapeHtml(c.text); cList.appendChild(p) });
+      cm.appendChild(cList);
+      const ta = document.createElement('textarea'); ta.id='cmt_'+v.id; ta.style.width='100%'; ta.style.marginTop='6px'; ta.placeholder='Escreva um comentário';
+      const cb = document.createElement('div'); cb.style.display='flex'; cb.style.gap='8px'; cb.style.marginTop='6px';
+      const b1 = document.createElement('button'); b1.innerText='Comentar'; b1.onclick = ()=> addComment(v.id);
+      const b2 = document.createElement('button'); b2.innerText = v.explicit && v.censored && !v.reveal ? 'Revelar (somente em tela cheia)' : ' ';
+      if(v.explicit && v.censored && !v.reveal){ b2.onclick = ()=> reveal(v.id); b2.style.background='rgba(128,0,255,0.8)'; b2.style.color='#000'; }
+      cb.appendChild(b1); if(v.explicit && v.censored && !v.reveal) cb.appendChild(b2);
+      cm.appendChild(ta); cm.appendChild(cb);
+      wrapper.appendChild(cm);
+      main.appendChild(wrapper);
+    });
+  }
+
+  function escapeHtml(s){ return String(s).replace(/[&<>"']/g,function(m){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":"&#39;"}[m]}) }
+
+  document.addEventListener('fullscreenchange', ()=>{
+    const fs = document.fullscreenElement;
+    if(fs){
+      // mark reveal for the video inside
+      const vid = fs.querySelector('video');
+      if(vid){
+        const id = vid.getAttribute('data-id');
+        const v = videos.find(x=>x.id===id);
+        if(v && v.censored){
+          v.reveal = true; save(); renderVideos();
+        } else {
+          // Not allowed: exit fullscreen
+          if(document.exitFullscreen) document.exitFullscreen();
+        }
+      }
+    } else {
+      // on exit, remove reveal flags
+      videos.forEach(v=>{ v.reveal = false; });
+      renderVideos();
+    }
+  });
+
+  // init
+  window.videos = videos;
+  renderTop();
+  renderVideos();
+
+})();
+</script>
+</body>
+</html>
